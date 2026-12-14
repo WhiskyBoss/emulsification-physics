@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>乳化物理 Emulsification Physics</title>
+<style>
+:root{--bg:#fff8ec;--card:#fff;--ink:#2b2118;--muted:#7a6a58;--acc:#d97706;--acc2:#0f766e;--line:#ead9bd}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif;background:linear-gradient(160deg,#fff8ec,#fef3c7 55%,#ecfdf5);color:var(--ink)}
+header{padding:22px 16px 8px;max-width:1080px;margin:auto}h1{margin:0;font-size:clamp(26px,6vw,42px)}h1 span{color:var(--acc);font-size:.55em;display:block;letter-spacing:.04em}
+.sub{color:var(--muted);line-height:1.6}.badge{display:inline-block;background:#fef3c7;border:1px solid var(--line);border-radius:999px;padding:2px 10px;font-size:12px;margin-right:6px}
+main{max-width:1080px;margin:auto;padding:12px 16px 32px;display:grid;gap:14px}
+@media(min-width:860px){main{grid-template-columns:340px 1fr}.wide{grid-column:1/-1}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:0 4px 18px rgba(120,80,0,.07)}
+.card h2{margin:0 0 10px;font-size:18px}label{display:block;font-size:13px;color:var(--muted);margin:12px 0 4px}
+label b{float:right;color:var(--ink)}input[type=range]{width:100%;accent-color:var(--acc)}select{width:100%;padding:9px;border:1px solid var(--line);border-radius:10px;background:#fff;font-size:15px}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}button{flex:1;padding:11px;border:0;border-radius:11px;background:var(--acc);color:#fff;font-size:15px;cursor:pointer;min-width:90px}
+button.alt{background:var(--acc2)}button.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}
+canvas{width:100%;height:300px;display:block;background:#fffdf7;border:1px solid var(--line);border-radius:12px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:12px}
+.stat{background:#fffbeb;border:1px solid var(--line);border-radius:12px;padding:10px}.stat small{color:var(--muted);display:block}.stat strong{font-size:20px}
+.meter{height:14px;background:#f3e8d2;border-radius:99px;overflow:hidden}.meter i{display:block;height:100%;background:linear-gradient(90deg,#dc2626,#f59e0b,#16a34a);transition:width .3s}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left}
+p,li{line-height:1.65}.note{font-size:13px;color:var(--muted)}footer{max-width:1080px;margin:auto;padding:0 16px 36px;color:var(--muted);font-size:13px;line-height:1.7}
+</style>
+</head>
+<body>
+<header>
+<h1>🥄 乳化物理<span>EMULSIFICATION PHYSICS</span></h1>
+<p class="sub">美乃滋與沙拉醬為什麼會「油水分離」？本頁以液滴粒徑分佈模型，模擬<b>聚結（coalescence）</b>與<b>奧斯特瓦爾德熟化（Ostwald ripening）</b>如何讓小油滴逐漸變大，並用 <b>HLB 值</b>挑選乳化劑、預測穩定性。</p>
+<span class="badge">教學示意模型</span><span class="badge">粒徑分佈演化</span><span class="badge">HLB 配方</span>
+</header>
+<main>
+<section class="card">
+<h2>🎛️ 配方與製程</h2>
+<label>油相種類</label>
+<select id="oil"></select>
+<label>初始平均粒徑 <b id="v-r0"></b></label>
+<input type="range" id="r0" min="0.5" max="12" step="0.1" value="2.5">
+<label>油體積分率 φ <b id="v-phi"></b></label>
+<input type="range" id="phi" min="0.05" max="0.8" step="0.01" value="0.65">
+<label>乳化劑濃度 <b id="v-surf"></b></label>
+<input type="range" id="surf" min="0" max="3" step="0.05" value="0.8">
+<label>連續相黏度 <b id="v-eta"></b></label>
+<input type="range" id="eta" min="0.01" max="5" step="0.01" value="0.8">
+<label>儲存溫度 <b id="v-temp"></b></label>
+<input type="range" id="temp" min="4" max="45" step="1" value="25">
+<label>乳化劑 A（低 HLB）</label><select id="surfA"></select>
+<label>乳化劑 B（高 HLB）</label><select id="surfB"></select>
+<div class="btns">
+<button id="play">▶ 播放演化</button>
+<button id="step" class="alt">⏭ 前進 7 天</button>
+<button id="reset" class="ghost">↺ 重置</button>
+</div>
+<p class="note">示意參數：聚結速率隨 φ 與溫度上升、隨乳化劑覆蓋下降；熟化速率依 LSW 型 dr/dt ∝ (1/r<sub>c</sub> − 1/r)/r，小液滴溶解、大液滴長大。總油體積守恆（不含已分離油層）。</p>
+</section>
+
+<section class="card">
+<h2>📊 液滴粒徑分佈（體積加權）</h2>
+<canvas id="chart" width="720" height="300"></canvas>
+<div class="stats">
+<div class="stat"><small>模擬時間</small><strong id="s-day">0 天</strong></div>
+<div class="stat"><small>體積平均粒徑 D[4,3]</small><strong id="s-mean">—</strong></div>
+<div class="stat"><small>中位粒徑 D50</small><strong id="s-d50">—</strong></div>
+<div class="stat"><small>比表面積（相對）</small><strong id="s-area">—</strong></div>
+<div class="stat"><small>乳析速度（Stokes）</small><strong id="s-cream">—</strong></div>
+<div class="stat"><small>預估穩定天數</small><strong id="s-shelf">—</strong></div>
+</div>
+<h2 style="margin-top:18px">🧪 穩定性評分 <span id="s-score" style="color:var(--acc)"></span></h2>
+<div class="meter"><i id="meter" style="width:50%"></i></div>
+<p id="verdict" class="note"></p>
+</section>
+
+<section class="card wide">
+<h2>⚖️ HLB 乳化劑挑選</h2>
+<div id="hlb-out"></div>
+<table><thead><tr><th>常見乳化劑</th><th>HLB</th><th>傾向</th></tr></thead><tbody id="surf-table"></tbody></table>
+<p class="note">HLB（親水親油平衡值）為經驗尺度：低 HLB 偏油溶、利於 W/O；高 HLB 偏水溶、利於 O/W。所需 HLB 依油相而異，實際配方仍需實驗驗證（示意值）。混合 HLB 以質量分率線性加權近似。</p>
+</section>
+
+<section class="card wide">
+<h2>🔬 模型說明（教學模型）</h2>
+<ul>
+<li><b>粒徑分佈：</b>36 個對數間距半徑區間（0.2–60 µm），初始為對數常態分佈。</li>
+<li><b>Ostwald 熟化：</b>LSW 型成長率 g(r)=K(1/r<sub>c</sub>−1/r)/r，以有限體積通量在半徑軸上平流數密度；K 隨溫度上升、隨乳化劑覆蓋下降。</li>
+<li><b>聚結：</b>每區間液滴以速率 λ 成對合併，合併後半徑 ×2<sup>1/3</sup>、數量減半，體積守恆；λ ∝ φ·exp(−覆蓋)。</li>
+<li><b>乳析：</b>Stokes 速度 v=2Δρgr²/(9η)，乘受阻因子 (1−φ)<sup>4.65</sup>（Richardson–Zaki 示意）。</li>
+<li><b>穩定性評分：</b>綜合 HLB 匹配、粒徑、φ、黏度與乳化劑濃度的經驗評分（0–100），非產品保質期保證。</li>
+</ul>
+</section>
+</main>
+<footer>免責聲明：本網站為非營利教育用途，內容為教學示意模型，所有參數與預測均為近似示意，不構成食品配方、生產或食品安全建議；實際產品開發請遵循相關法規並進行實驗驗證。</footer>
+
+<script>
+"use strict";
+/* ---------- core model (pure functions) ---------- */
+var OILS=[
+ {id:"soy",name:"大豆油（美乃滋）",reqHLB:7,drho:80},
+ {id:"olive",name:"橄欖油（油醋醬）",reqHLB:7,drho:90},
+ {id:"canola",name:"芥花油",reqHLB:7,drho:85},
+ {id:"mineral",name:"礦物油（對照）",reqHLB:10.5,drho:150},
+ {id:"mct",name:"MCT 油",reqHLB:5,drho:60},
+ {id:"butter",name:"奶油油脂",reqHLB:6,drho:40}
+];
+var SURFACTANTS=[
+ {id:"span80",name:"Span 80（山梨醇酐單油酸酯）",hlb:4.3},
+ {id:"lecithin",name:"卵磷脂 Lecithin",hlb:4},
+ {id:"gms",name:"單甘油酯 GMS",hlb:3.8},
+ {id:"tween80",name:"Tween 80（聚山梨醇酯 80）",hlb:15},
+ {id:"tween20",name:"Tween 20",hlb:16.7},
+ {id:"sucrose",name:"蔗糖酯 Sucrose ester",hlb:15},
+ {id:"sds",name:"SDS（實驗室對照）",hlb:40}
+];
+function clamp(x,a,b){return Math.min(b,Math.max(a,x));}
+var NB=36,RMIN=0.2,RMAX=60;
+function binRadii(){var r=[],i;for(i=0;i<NB;i++)r.push(RMIN*Math.pow(RMAX/RMIN,i/(NB-1)));return r;}
+function initDistribution(meanR,sigma){
+  sigma=sigma||0.55;var r=binRadii(),n=[],mu=Math.log(Math.max(0.21,meanR));
+  for(var i=0;i<NB;i++){var z=(Math.log(r[i])-mu)/sigma;n.push(Math.exp(-0.5*z*z)/r[i]);}
+  return {r:r,n:n,day:0};
+}
+function totalVolume(s){var v=0;for(var i=0;i<s.r.length;i++)v+=s.n[i]*Math.pow(s.r[i],3);return v;}
+function meanRadius(s){ /* volume-weighted D[4,3]/2 */
+  var a=0,b=0;for(var i=0;i<s.r.length;i++){var v=s.n[i]*Math.pow(s.r[i],3);a+=v*s.r[i];b+=v;}
+  return b>0?a/b:0;
+}
+function percentileRadius(s,q){
+  var tot=totalVolume(s),acc=0;
+  for(var i=0;i<s.r.length;i++){acc+=s.n[i]*Math.pow(s.r[i],3);if(acc>=q*tot)return s.r[i];}
+  return s.r[s.r.length-1];
+}
+function surfaceArea(s){var a=0;for(var i=0;i<s.r.length;i++)a+=s.n[i]*s.r[i]*s.r[i];return a;}
+function coverage(surfConc){return 1-Math.exp(-2.2*Math.max(0,surfConc));} /* 0..1 */
+/* one step of dt days; params {phi,surf,temp} ; conserves total volume */
+function stepDistribution(s,dt,p){
+  p=p||{};var phi=(p.phi==null?0.5:p.phi),surf=(p.surf==null?0.8:p.surf),temp=(p.temp==null?25:p.temp);
+  var cov=coverage(surf);
+  var tempF=Math.exp((temp-25)/18);              /* Arrhenius-like示意 */
+  var Kor=0.010*tempF*(1-0.75*cov);              /* µm^3/day scale */
+  var kCoal=0.020*phi*tempF*Math.exp(-3.2*cov);  /* 1/day pair-merger rate */
+  var V0=totalVolume(s);
+  var sub=Math.max(1,Math.ceil(dt/0.25)),h=dt/sub;
+  for(var k=0;k<sub;k++){
+    var i,rc=0,den=0;
+    for(i=0;i<NB;i++){rc+=s.n[i]*s.r[i]*s.r[i];den+=s.n[i]*s.r[i];}
+    rc=den>0?rc/den:meanRadius(s);
+    /* Ostwald advection in r-space, finite-volume upwind fluxes */
+    var g=[];for(i=0;i<NB;i++)g.push(Kor*(1/rc-1/s.r[i])/s.r[i]);
+    var dn=new Array(NB).fill(0);
+    for(i=0;i<NB-1;i++){
+      var re=Math.sqrt(s.r[i]*s.r[i+1]),ge=Kor*(1/rc-1/re)/re,dr=s.r[i+1]-s.r[i];
+      var flux=ge>=0?ge*s.n[i]:ge*s.n[i+1];      /* number flux across edge */
+      dn[i]-=flux*h/dr;dn[i+1]+=flux*h/dr;
+    }
+    for(i=0;i<NB;i++)s.n[i]=Math.max(0,s.n[i]+dn[i]);
+    /* Coalescence: pairs merge -> r*2^(1/3), count halves, volume kept */
+    var add=new Array(NB).fill(0),ratio=Math.log(RMAX/RMIN)/(NB-1);
+    for(i=0;i<NB;i++){
+      var frac=1-Math.exp(-kCoal*h*(0.6+0.4*Math.min(2,s.r[i]/rc)));
+      var removed=s.n[i]*frac;s.n[i]-=removed;
+      var target=i+Math.log(Math.pow(2,1/3))/ratio; /* fractional bin index */
+      var j=Math.floor(target),f=target-j;
+      if(j>=NB-1){add[NB-1]+=removed/2;}
+      else{add[j]+=removed/2*(1-f);add[j+1]+=removed/2*f;}
+    }
+    for(i=0;i<NB;i++)s.n[i]+=add[i];
+  }
+  /* exact volume conservation renormalisation */
+  var V1=totalVolume(s);
+  if(V1>0){var sc=V0/V1;for(var i2=0;i2<NB;i2++)s.n[i2]*=sc;}
+  s.day=(s.day||0)+dt;
+  return s;
+}
+function requiredHLB(oilId){
+  for(var i=0;i<OILS.length;i++)if(OILS[i].id===oilId)return OILS[i].reqHLB;
+  return 7;
+}
+/* solve blend fraction of A so x*Ha+(1-x)*Hb = target */
+function hlbBlend(target,ha,hb){
+  if(Math.abs(ha-hb)<1e-9)return{fracA:1,hlb:ha,feasible:Math.abs(ha-target)<0.01,error:Math.abs(ha-target)};
+  var x=(target-hb)/(ha-hb),feasible=x>=-1e-9&&x<=1+1e-9;
+  var xc=clamp(x,0,1),hlb=xc*ha+(1-xc)*hb;
+  return{fracA:xc,fracB:1-xc,hlb:hlb,feasible:feasible,error:Math.abs(hlb-target)};
+}
+function creamingVelocity(rUm,eta,phi,drho){ /* mm/day, Stokes + hindered */
+  var r=rUm*1e-6,g=9.81;
+  var v=2*(drho||80)*g*r*r/(9*Math.max(1e-4,eta));      /* m/s */
+  v*=Math.pow(1-clamp(phi,0,0.95),4.65);
+  return v*86400*1000;                                   /* mm/day */
+}
+function stabilityScore(p){
+  /* p {hlbError,meanR,phi,eta,surf,temp} -> 0..100 empirical示意 */
+  var s=100;
+  s-=Math.min(45,9*(p.hlbError||0));
+  s-=Math.min(30,4.5*Math.max(0,(p.meanR||2)-1));
+  s-=Math.min(15,18*Math.max(0,0.35-(p.phi||0.5)));       /* too dilute creams */
+  s+=Math.min(10,4*Math.log10(1+10*(p.eta||0.5)));
+  s-=Math.min(25,22*Math.exp(-2.5*(p.surf||0)));          /* no surfactant */
+  s-=Math.min(15,0.5*Math.max(0,(p.temp||25)-25));
+  return clamp(s,0,100);
+}
+function shelfLifeDays(p){
+  /* simulate copy until D[4,3] doubles or 730 days */
+  var s=initDistribution(p.r0||2.5),m0=meanRadius(s),d=0;
+  while(d<730){stepDistribution(s,7,p);d+=7;if(meanRadius(s)>2*m0)break;}
+  var cream=creamingVelocity(meanRadius(s),p.eta||0.8,p.phi||0.5,p.drho||80);
+  var creamDays=cream>1e-6?Math.min(730,10/cream):730;    /* 10 mm layer示意 */
+  return Math.round(Math.min(d,Math.max(3,creamDays)));
+}
+
+/* ---------- UI ---------- */
+var state={dist:null,playing:false,timer:null,params:{}};
+function $(id){return document.getElementById(id);}
+function fillSelect(el,items,label){
+  el.innerHTML=items.map(function(x){return '<option value="'+x.id+'">'+label(x)+'</option>';}).join("");
+}
+function readParams(){
+  var oil=OILS.filter(function(o){return o.id===$("oil").value;})[0]||OILS[0];
+  var a=SURFACTANTS.filter(function(o){return o.id===$("surfA").value;})[0]||SURFACTANTS[0];
+  var b=SURFACTANTS.filter(function(o){return o.id===$("surfB").value;})[0]||SURFACTANTS[3];
+  return{oil:oil,surfA:a,surfB:b,r0:+$("r0").value,phi:+$("phi").value,surf:+$("surf").value,
+         eta:+$("eta").value,temp:+$("temp").value,drho:oil.drho};
+}
+function reset(){
+  var p=readParams();state.params=p;
+  state.dist=initDistribution(p.r0/2); /* slider is diameter µm */
+  state.area0=surfaceArea(state.dist);
+  render();
+}
+function render(){
+  var p=state.params=readParams(),s=state.dist;if(!s)return;
+  $("v-r0").textContent=p.r0.toFixed(1)+" µm";$("v-phi").textContent=(p.phi*100).toFixed(0)+"%";
+  $("v-surf").textContent=p.surf.toFixed(2)+" %";$("v-eta").textContent=p.eta.toFixed(2)+" Pa·s";
+  $("v-temp").textContent=p.temp+" °C";
+  var blend=hlbBlend(p.oil.reqHLB,p.surfA.hlb,p.surfB.hlb);
+  var mean=meanRadius(s);
+  var score=stabilityScore({hlbError:blend.error,meanR:mean,phi:p.phi,eta:p.eta,surf:p.surf,temp:p.temp});
+  $("s-day").textContent=Math.round(s.day)+" 天";
+  $("s-mean").textContent=(2*mean).toFixed(2)+" µm";
+  $("s-d50").textContent=(2*percentileRadius(s,0.5)).toFixed(2)+" µm";
+  $("s-area").textContent=(100*surfaceArea(s)/(state.area0||1)).toFixed(0)+" %";
+  $("s-cream").textContent=creamingVelocity(mean,p.eta,p.phi,p.drho).toExponential(1)+" mm/天";
+  $("s-shelf").textContent="約 "+shelfLifeDays(p)+" 天";
+  $("s-score").textContent=score.toFixed(0)+" / 100";
+  $("meter").style.width=score+"%";
+  $("verdict").textContent=score>=75?"相當穩定：HLB 匹配且液滴細小，聚結與乳析都慢。":
+    score>=50?"中等穩定：長期儲存可能逐漸變粗、出現乳析層。":
+    score>=30?"不穩定風險高：粒徑成長或乳析明顯，建議調整 HLB／乳化劑／黏度。":
+    "非常不穩定：很可能短期內油水分離。";
+  $("hlb-out").innerHTML="<p>"+p.oil.name+" 所需 HLB ≈ <b>"+p.oil.reqHLB+"</b>。以 "+
+    p.surfA.name+"（"+p.surfA.hlb+"）＋ "+p.surfB.name+"（"+p.surfB.hlb+"）調配：<b>"+
+    (blend.fracA*100).toFixed(0)+"% A ＋ "+(blend.fracB*100).toFixed(0)+"% B</b>，混合 HLB = "+
+    blend.hlb.toFixed(1)+(blend.feasible?" ✓ 可達目標":" ⚠️ 兩者 HLB 無法夾出目標，請換一支乳化劑")+"</p>";
+  draw(s);
+}
+function draw(s){
+  var cv=$("chart");if(!cv||!cv.getContext)return;
+  var ctx=null;try{ctx=cv.getContext("2d");}catch(e){ctx=null;}if(!ctx)return;
+  var W=cv.width,H=cv.height;ctx.clearRect(0,0,W,H);
+  var vols=s.r.map(function(r,i){return s.n[i]*Math.pow(r,3);});
+  var mx=Math.max.apply(null,vols)||1,bw=W/NB;
+  ctx.fillStyle="#d97706";
+  for(var i=0;i<NB;i++){var h=(H-46)*vols[i]/mx;ctx.fillRect(i*bw+1,H-30-h,bw-2,h);}
+  ctx.fillStyle="#7a6a58";ctx.font="12px sans-serif";
+  [0.2,1,5,20,60].forEach(function(r){
+    var x=Math.log(r/RMIN)/Math.log(RMAX/RMIN)*W;
+    ctx.fillText((2*r)+"µm",Math.min(W-36,x),H-10);
+  });
+  ctx.fillText("液滴直徑（對數軸）→",8,16);
+}
+function advance(days){stepDistribution(state.dist,days,state.params);render();}
+function init(){
+  fillSelect($("oil"),OILS,function(o){return o.name+"（所需 HLB "+o.reqHLB+"）";});
+  fillSelect($("surfA"),SURFACTANTS,function(o){return o.name+"（HLB "+o.hlb+"）";});
+  fillSelect($("surfB"),SURFACTANTS,function(o){return o.name+"（HLB "+o.hlb+"）";});
+  $("surfA").value="span80";$("surfB").value="tween80";
+  $("surf-table").innerHTML=SURFACTANTS.map(function(x){
+    return "<tr><td>"+x.name+"</td><td>"+x.hlb+"</td><td>"+(x.hlb<8?"W/O 傾向":x.hlb>12?"O/W 傾向":"中間")+"</td></tr>";
+  }).join("");
+  ["oil","surfA","surfB","phi","surf","eta","temp"].forEach(function(id){
+    $(id).addEventListener("input",render);$(id).addEventListener("change",render);
+  });
+  $("r0").addEventListener("input",reset);
+  $("step").addEventListener("click",function(){advance(7);});
+  $("reset").addEventListener("click",reset);
+  $("play").addEventListener("click",function(){
+    state.playing=!state.playing;
+    $("play").textContent=state.playing?"⏸ 暫停":"▶ 播放演化";
+    if(state.playing){state.timer=setInterval(function(){advance(3);},180);}
+    else if(state.timer){clearInterval(state.timer);state.timer=null;}
+  });
+  reset();
+}
+window.__app={OILS:OILS,SURFACTANTS:SURFACTANTS,initDistribution:initDistribution,
+ stepDistribution:stepDistribution,totalVolume:totalVolume,meanRadius:meanRadius,
+ percentileRadius:percentileRadius,surfaceArea:surfaceArea,coverage:coverage,
+ requiredHLB:requiredHLB,hlbBlend:hlbBlend,creamingVelocity:creamingVelocity,
+ stabilityScore:stabilityScore,shelfLifeDays:shelfLifeDays,state:state};
+try{init();}catch(e){}
+</script>
+</body>
+</html>
